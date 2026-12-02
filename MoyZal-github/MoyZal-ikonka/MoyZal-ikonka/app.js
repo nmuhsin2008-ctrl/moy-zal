@@ -87,9 +87,10 @@ const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg
 const F={'/':'00001,00001,00010,00100,01000,10000,10000','-':'00000,00000,00000,11111,00000,00000,00000',0:'01110,10001,10001,10001,10001,10001,01110',1:'00100,01100,00100,00100,00100,00100,01110',2:'01110,10001,00001,00010,00100,01000,11111',3:'11110,00001,00001,01110,00001,00001,11110',4:'00010,00110,01010,10010,11111,00010,00010',5:'11111,10000,11110,00001,00001,10001,01110',6:'00110,01000,10000,11110,10001,10001,01110',7:'11111,00001,00010,00100,01000,01000,01000',8:'01110,10001,10001,01110,10001,10001,01110',9:'01110,10001,10001,01111,00001,00010,01100',':':'0,0,1,0,1,0,0','.':'0,0,0,0,0,0,1',' ':'00,00,00,00,00,00,00','+':'00000,00100,00100,11111,00100,00100,00000','%':'11001,11010,00010,00100,01000,01011,10011'};
 function dots(v,h=48,ghost=true){let x=0,o='';for(const ch of String(v)){const g=(F[ch]||F[' ']).split(',');g.forEach((r,y)=>[...r].forEach((b,i)=>{if(b==='1')o+=`<circle class="d" style="--c:${x+i}" cx="${x+i+.5}" cy="${y+.5}" r=".43"/>`;else if(ghost&&g[0].length>2)o+=`<circle cx="${x+i+.5}" cy="${y+.5}" r=".17" opacity=".055"/>`}));x+=g[0].length+1}x=Math.max(1,x-1);return `<svg class="dots" viewBox="0 0 ${x} 7" height="${h}" width="${h*x/7}" fill="currentColor" role="img" aria-label="${v}">${o}</svg>`}
 const mmss=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0');
-let actx;
+let actx,stale=false;document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')stale=true});
 const BUF={};let lastSfx=0,lastWheel=0;
-function audio(){if(!actx){actx=new(window.AudioContext||window.webkitAudioContext)();for(const k in SND){const u=Uint8Array.from(atob(SND[k]),c=>c.charCodeAt(0));actx.decodeAudioData(u.buffer,b=>BUF[k]=b,()=>{})}}if(actx.state!=='running')actx.resume();return actx}
+function audio(){try{if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'}catch(e){}
+ if(actx&&stale&&!an){try{actx.close()}catch(e){}actx=null}stale=false;if(!actx){actx=new(window.AudioContext||window.webkitAudioContext)();for(const k in SND){const u=Uint8Array.from(atob(SND[k]),c=>c.charCodeAt(0));actx.decodeAudioData(u.buffer,b=>BUF[k]=b,()=>{})}}if(actx.state!=='running')actx.resume();return actx}
 const VOL={tap:.6,tab:.55,wheel:.55,open:.5,close:.5,drop:.6,shot:.6,set:1,count:1,end:1,start:1,finish:1,record:1};
 function sfx(name){if(name==='wheel'){if(Date.now()-lastWheel<40)return;lastWheel=Date.now()}lastSfx=Date.now();if(S.mute)return;try{const c=audio();if(!BUF[name])return;const src=c.createBufferSource(),g=c.createGain();src.buffer=BUF[name];g.gain.value=VOL[name]||.8;src.connect(g).connect(c.destination);src.start()}catch(e){}}
 // обычный щелчок на любой кнопке, если у неё нет своего звука
@@ -146,6 +147,7 @@ function home(){tab=0;applyPlan();if(!picked&&(!W||W.over))day=upcoming()[0].k;E
  <h2 style="margin:26px 0 12px">${S.days.includes(today())?'Дальше по плану':'Что делать'}</h2><div class="days">${upcoming().map(u=>`<button class="glass ${u.k===day?'on':''}" data-day="${u.k}">${dlabel(u.d)}</button>`).join('')}</div><p class="dname">${PROG[day][0]}</p><div class="col">${EX.map((e,i)=>`<button class="glass list" data-i="${i}"><img src="${TH[e.gif]}" alt=""><span style="flex:1"><b style="display:block;font-weight:500">${e.n}</b><span class="mut" style="font-size:13px">${e.m}</span></span><span class="mut" style="font-size:13px">${e.s} × ${range(e)}</span></button>`).join('')}</div>`);
  const imgs=[...v.querySelectorAll('.hero img')];const say=()=>{const q=$('#q');if(!q)return;q.classList.add('out');setTimeout(()=>{if(!q.isConnected)return;qi=nextQuote();q.innerHTML=`<h1>${QUOTES[qi][0]}</h1><span>${QUOTES[qi][1]}</span>`;q.classList.remove('out')},900)};
  every(()=>{imgs[order[heroAt]].classList.remove('on');heroAt=(heroAt+1)%order.length;imgs[order[heroAt]].classList.add('on');S.lastHero=order[heroAt];save();say()},14000);
+ freshHero=()=>{imgs[order[heroAt]].classList.remove('on');heroAt=(heroAt+1)%order.length;imgs[order[heroAt]].classList.add('on');S.lastHero=order[heroAt];save();say()};
  v.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{const y=v.scrollTop;day=b.dataset.day;picked=true;EX=DAYS[day];if(W&&W.day!==day)W=null;home();$('#view').scrollTop=y});$('#q').onclick=say;$('#me').onclick=()=>onboard(0);$('#plan').onclick=planSheet;$('#mydays').onclick=v.querySelector('.week').onclick=daysSheet;
  v.querySelectorAll('.list').forEach(b=>b.onclick=()=>start(+b.dataset.i));
  const sl=$('#sl'),k=sl.querySelector('b');let x0=null,dx=0;
@@ -368,3 +370,13 @@ S.on?(resume()||home()):onboard(0);
 /* приложение нельзя случайно приблизить или отдалить пальцами */
 ['gesturestart','gesturechange','gestureend'].forEach(n=>document.addEventListener(n,e=>e.preventDefault(),{passive:false}));
 document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
+
+/* потянуть вниз на главной: точечный кружок, новое фото и цитата */
+var freshHero;
+(()=>{const sp=document.createElement('div');sp.id='ptr';sp.setAttribute('aria-hidden','true');sp.innerHTML=Array.from({length:10},(_,i)=>`<i style="--a:${i*36}deg;--i:${i}"></i>`).join('');app.appendChild(sp);
+let y0=null,x0=0,d=0,busy=false;const home_=()=>$('#view .hero')&&!document.querySelector('.sheet');
+const set=p=>{sp.style.opacity=Math.min(1,p);sp.style.transform=`translateY(${Math.min(p,1.2)*26}px) rotate(${p*220}deg)`};
+app.addEventListener('touchstart',e=>{const v=$('#view');d=0;y0=!busy&&e.touches.length===1&&home_()&&v.scrollTop<=0&&!e.target.closest('.slide,nav')?e.touches[0].clientY:null;x0=e.touches[0].clientX},{passive:true});
+app.addEventListener('touchmove',e=>{if(y0==null)return;const dy=e.touches[0].clientY-y0;if(dy<=0||Math.abs(e.touches[0].clientX-x0)>dy){d=0;set(0);return}e.preventDefault();d=dy;set(d/90)},{passive:false});
+const end=()=>{if(y0==null)return;y0=null;if(d<90||!freshHero){set(0);return}busy=true;sp.classList.add('spin');sp.style.opacity=1;sp.style.transform='translateY(26px)';sfx('tab');setTimeout(()=>{if(home_())freshHero();sp.classList.remove('spin');set(0);busy=false},800)};
+app.addEventListener('touchend',end);app.addEventListener('touchcancel',()=>{y0=null;set(0)})})();
