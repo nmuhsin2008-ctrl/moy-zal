@@ -263,6 +263,11 @@ function finish(){const recs=[];W.sets.forEach((ss,i)=>{const e=EX[i],ok=ss.filt
  $('#view').classList.add('fin');$('#ok').onclick=$('#cl').onclick=home;$('#vh').onclick=$('#ar').onclick=allHistory;
  const t0=performance.now();if(main&&!matchMedia('(prefers-reduced-motion:reduce)').matches)raf(t=>{const k=Math.min(1,Math.max(0,(t-t0-150)/700));if(k<1||!finish.done){$('#cnt').innerHTML=dots(Math.round(main*(1-Math.pow(1-k,3))),50,false)}finish.done=k===1});finish.done=false}
 /* progress */
+// календарь текущего месяца: жёлтый квадрат это день, когда был в зале
+function monthCard(){const now=new Date(),y=now.getFullYear(),m=now.getMonth(),n=new Date(y,m+1,0).getDate(),skip=(new Date(y,m,1).getDay()+6)%7;let cells='<i class="e"></i>'.repeat(skip),count=0;
+ for(let d=1;d<=n;d++){const k=new Date(y,m,d).toLocaleDateString('sv'),on=S.days.includes(k);if(on)count++;cells+=`<i class="${on?'on':''} ${k===today()?'today':''}"${on?` aria-label="${d}, был в зале"`:''}>${d}</i>`}
+ const name=now.toLocaleDateString('ru',{month:'long'});
+ return `<div class="glass card mon"><div class="row sb"><b>${name[0].toUpperCase()+name.slice(1)}</b><span class="mut">в этом месяце: ${count} · всего: ${S.days.length}</span></div><div class="cal">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=>`<em>${d}</em>`).join('')}${cells}</div></div>`}
 let pg=null;
 const BODY={'Грудь':['Грудь','Верх груди'],'Спина':['Спина'],'Ноги':['Ноги и ягодицы','Задняя часть бедра','Передняя часть бедра','Икры'],'Плечи':['Плечи','Задние плечи'],'Руки':['Бицепс','Трицепс']};
 const groupIds=g=>Object.keys(S.log).filter(i=>LIB[i]?.kg&&BODY[g].includes(LIB[i].m)&&S.log[i].some(q=>!q.light&&q.kg));
@@ -281,7 +286,7 @@ function advice(){const a=S.weigh;if(a.length<2)return 'Записывай ве�
 function progress(){tab=1;const now=new Date(),dow=(now.getDay()+6)%7;
  const R=rank();
  const mon=new Date(now);mon.setDate(now.getDate()-dow);const wk=S.days.filter(d=>d>=mon.toLocaleDateString('sv')).length,goal=trainDays(planCount()).length;
- view(`<h1>Прогресс</h1><div class="glass rank"><b>${R.r}</b><span class="col" style="gap:6px;flex:1"><span>Ранг ${R.r}</span><span class="track"><i style="width:${Math.max(3,R.pct*100)}%"></i></span><span class="mut">${R.next?`До ранга ${R.next}: тренировок ${R.left}`:'Высший ранг'}</span></span></div><div class="glass card wkc"><div class="row sb"><span>Эта неделя</span><span class="mut">всего тренировок: ${S.days.length}</span></div><div class="big"><span style="color:var(--sun)">${dots(String(wk),46,false)}</span><small>из ${goal}</small></div><div class="wkb">${Array.from({length:goal},(_,i)=>`<i class="${i<wk?'on':''}"></i>`).join('')}</div></div>
+ view(`<h1>Прогресс</h1><div class="glass rank"><b>${R.r}</b><span class="col" style="gap:6px;flex:1"><span>Ранг ${R.r}</span><span class="track"><i style="width:${Math.max(3,R.pct*100)}%"></i></span><span class="mut">${R.next?`До ранга ${R.next}: тренировок ${R.left}`:'Высший ранг'}</span></span></div>${monthCard()}
  <div class="grid2 duo"><button class="glass tile" id="wt" style="background:radial-gradient(120% 90% at 50% 110%,rgba(255,91,36,.5),rgba(255,255,255,.04))">Вес тела, кг<div>${dots(S.w.toFixed(1),28)}</div></button>
  <button class="glass tile body" id="mybody" style="background:radial-gradient(120% 90% at 0 110%,rgba(235,203,159,.34),rgba(255,255,255,.04))">Моё тело<div class="mut">фото до и после</div><i>${ic('image')}</i></button></div>
  <div id="power"></div>
@@ -359,3 +364,7 @@ S.on?(resume()||home()):onboard(0);
 
 /* пока листаешь, декоративные анимации стоят: так телефон не отстаёт */
 (()=>{let t;document.addEventListener('scroll',()=>{app.classList.add('scrolling');clearTimeout(t);t=setTimeout(()=>app.classList.remove('scrolling'),160)},{capture:true,passive:true})})();
+
+/* приложение нельзя случайно приблизить или отдалить пальцами */
+['gesturestart','gesturechange','gestureend'].forEach(n=>document.addEventListener(n,e=>e.preventDefault(),{passive:false}));
+document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
