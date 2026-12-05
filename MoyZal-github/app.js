@@ -324,15 +324,21 @@ async function bodyScreen(){tab=1;let L=[],ok=true;try{L=await shots()}catch(e){
  $('#cam').onchange=$('#lib').onchange=add;
  document.querySelectorAll('[data-rm]').forEach(b=>b.onclick=async()=>{if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Нажми ещё раз, чтобы удалить';return}await body('readwrite',o=>o.delete(+b.dataset.rm));sfx('drop');bodyScreen()})}
 /* music */
-const au=new Audio();let tracks=[],ti=0,an,data;
-function play(i){if(!tracks.length)return;ti=(i+tracks.length)%tracks.length;au.src=tracks[ti].url;
- try{if(!an){actx=actx||new(window.AudioContext||window.webkitAudioContext)();const src=actx.createMediaElementSource(au);an=actx.createAnalyser();an.fftSize=128;data=new Uint8Array(an.frequencyBinCount);src.connect(an).connect(actx.destination)}actx.resume()}catch(e){}
- au.play().catch(()=>{});if(tab===2&&$('#viz'))music()}
-au.onended=()=>play(ti+1);
+const au=new Audio();au.preload='auto';au.setAttribute('playsinline','');au.setAttribute('webkit-playsinline','');let tracks=[],ti=0,an,data;
+const MIME={mp3:'audio/mpeg',m4a:'audio/mp4',m4b:'audio/mp4',alac:'audio/mp4',aac:'audio/aac',wav:'audio/wav',aif:'audio/aiff',aiff:'audio/aiff',caf:'audio/x-caf',flac:'audio/flac',mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime','3gp':'video/3gpp','3ga':'audio/3gpp',amr:'audio/amr',webm:'audio/webm',weba:'audio/webm',ogg:'audio/ogg',oga:'audio/ogg',opus:'audio/ogg',mkv:'video/x-matroska',mka:'audio/x-matroska',wma:'audio/x-ms-wma'};
+const typed=(b,ext)=>b.type&&b.type!=='application/octet-stream'?b:new Blob([b],{type:MIME[ext]||'audio/mpeg'});
+const mSess=()=>{try{const ms=navigator.mediaSession;if(!ms)return;const t=tracks[ti];ms.metadata=new MediaMetadata({title:t?t.name:'',artist:'Мой зал'});ms.playbackState=au.paused?'paused':'playing';
+ if(!mSess.on){mSess.on=1;ms.setActionHandler('play',()=>au.play().catch(()=>{}));ms.setActionHandler('pause',()=>au.pause());ms.setActionHandler('nexttrack',()=>play(ti+1));ms.setActionHandler('previoustrack',()=>play(ti-1))}}catch(e){}};
+const reMusic=()=>{if(tab===2&&$('#viz'))music()};
+function play(i){if(!tracks.length)return;ti=(i+tracks.length)%tracks.length;au.src=tracks[ti].url;au.load();
+ try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+ au.play().then(()=>{mErr='';mSess()}).catch(()=>{});mSess();reMusic()}
+au.onended=()=>play(ti+1);au.onplay=au.onpause=()=>{mSess();reMusic()};
+au.onerror=()=>{if(!au.getAttribute('src'))return;const t=tracks[ti];mErr=(t?'«'+t.name+'» ':'Трек ')+'не играет на этом телефоне. Сохрани его как mp3 или m4a и добавь заново.';reMusic()};
 const idb=()=>new Promise((ok,no)=>{const q=indexedDB.open('zal-music',1);q.onupgradeneeded=()=>q.result.createObjectStore('t',{keyPath:'id'});q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
 async function db(mode,f){const d=await idb();return new Promise((ok,no)=>{const tx=d.transaction('t',mode),r=f(tx.objectStore('t'));tx.oncomplete=()=>ok(r&&r.result);tx.onerror=tx.onabort=()=>no(tx.error)})}
 let saved=true;
-db('readonly',o=>o.getAll()).then(a=>{tracks.unshift(...(a||[]).map(q=>({id:q.id,name:q.name,url:URL.createObjectURL(q.blob)})));if(tab===2&&$('#viz'))music()}).catch(()=>saved=false);
+db('readonly',o=>o.getAll()).then(a=>{tracks.unshift(...(a||[]).map(q=>({id:q.id,name:q.name,url:URL.createObjectURL(typed(q.blob,q.ext||''))})));if(tab===2&&$('#viz'))music()}).catch(()=>saved=false);
 const AUDIO_EXT='mp3,m4a,m4b,aac,wav,aif,aiff,caf,flac,alac,ogg,oga,opus,wma,amr,3gp,3ga,webm,weba,mka,mp4,mov,m4v,mkv'.split(',');
 const ACCEPT='audio/*,video/*,'+AUDIO_EXT.map(e=>'.'+e).join(',');
 let mErr='';
@@ -340,23 +346,27 @@ const probe=f=>new Promise(ok=>{const a=document.createElement('audio'),u=URL.cr
 async function addTracks(files){const bad=[];let added=0;mErr='';
  for(const f of files){const ext=(f.name.match(/\.([^.]+)$/)||[])[1]?.toLowerCase()||'',media=/^(audio|video)\//.test(f.type)||AUDIO_EXT.includes(ext);
   if(!media){bad.push(f.name+' — это не аудио');continue}
-  if(await probe(f)===false){bad.push(f.name+(['ogg','oga','opus','wma','amr','mka'].includes(ext)?' — iPhone не играет .'+ext+', нужен mp3 или m4a':' — телефон не смог его прочитать'));continue}
-  const id=Date.now()+'-'+Math.random().toString(36).slice(2),name=f.name.replace(/\.[^.]+$/,'');tracks.push({id,name,url:URL.createObjectURL(f)});added++;
-  try{await db('readwrite',o=>o.put({id,name,blob:f}))}catch(e){saved=false}}
+  let b;try{b=new Blob([await f.arrayBuffer()],{type:/^(audio|video)\//.test(f.type)?f.type:(MIME[ext]||'audio/mpeg')})}catch(e){bad.push(f.name+' — не удалось открыть файл, сохрани его в «Файлы» и попробуй снова');continue}
+  if(await probe(b)===false){bad.push(f.name+(['ogg','oga','opus','wma','amr','mka'].includes(ext)?' — iPhone не играет .'+ext+', нужен mp3 или m4a':' — телефон не смог его прочитать'));continue}
+  const id=Date.now()+'-'+Math.random().toString(36).slice(2),name=f.name.replace(/\.[^.]+$/,'');tracks.push({id,name,url:URL.createObjectURL(b)});added++;
+  try{await db('readwrite',o=>o.put({id,name,ext,blob:b}))}catch(e){saved=false}}
  if(bad.length)mErr='Не добавлено: '+bad.join('; ')+'.';
- if(added&&au.paused)play(tracks.length-added);if(tab===2&&$('#viz'))music()}
-function dropTrack(i){const [q]=tracks.splice(i,1);db('readwrite',o=>o.delete(q.id)).catch(()=>{});if(i===ti){au.pause();au.removeAttribute('src');ti=0}else if(i<ti)ti--;music()}
+ if(added&&au.paused){ti=tracks.length-added;au.src=tracks[ti].url;au.load();au.play().catch(()=>{})}reMusic()}
+function marquee(){if(!document.getElementById('mqcss')){const st=document.createElement('style');st.id='mqcss';st.textContent='.mq{display:block;overflow:hidden;white-space:nowrap;min-width:0;max-width:100%;text-align:left}.mq>span{display:inline-block;white-space:nowrap;will-change:transform}.mq.long{-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)}@media (prefers-reduced-motion:reduce){.mq>span{display:block;overflow:hidden;text-overflow:ellipsis}}';document.head.appendChild(st)}
+ requestAnimationFrame(()=>document.querySelectorAll('.mq').forEach(m=>{const s=m.firstElementChild,d=s.scrollWidth-m.clientWidth;if(m.classList.contains('long')||d<=2||matchMedia('(prefers-reduced-motion: reduce)').matches)return;m.classList.add('long');
+  s.animate([{transform:'translateX(0)'},{transform:'translateX(0)',offset:.2},{transform:`translateX(-${d+8}px)`,offset:.8},{transform:`translateX(-${d+8}px)`}],{duration:Math.max(4000,d*45+2500),iterations:Infinity,direction:'alternate',easing:'ease-in-out'})}))}
+function dropTrack(i){const [q]=tracks.splice(i,1);db('readwrite',o=>o.delete(q.id)).catch(()=>{});if(i===ti){au.pause();au.removeAttribute('src');au.load();ti=0}else if(i<ti)ti--;music()}
 function music(){tab=2;const cur=tracks[ti];
- view(`<h1>Музыка</h1><p class="mut" style="margin:8px 0 6px;font-size:14px">${cur?cur.name.replace(/</g,''):'Добавь свои треки с телефона.'}</p>
+ view(`<h1>Музыка</h1><p class="mut mq" style="margin:8px 0 6px;font-size:14px"><span>${cur?cur.name.replace(/</g,''):'Добавь свои треки с телефона.'}</span></p>
  <canvas id="viz" class="viz" width="720" height="440" aria-hidden="true"></canvas>
  <div class="glass ctrl"><button id="p" aria-label="Назад">${ic('prev')}</button><button class="fire" id="pp" aria-label="Играть">${ic(au.paused?'play':'pause')}</button><button id="n" aria-label="Вперёд">${ic('next')}</button></div>
  <label class="btn glass" style="margin-top:12px">${ic('plus')}Добавить треки<input type="file" id="f" accept="${ACCEPT}" multiple hidden></label><label class="btn" style="margin-top:8px;font-size:14px">Трек серый? Выбрать любой файл<input type="file" id="fa" multiple hidden></label>${mErr?`<p role="alert" style="font-size:13px;margin-top:10px;color:var(--ember)">${mErr.replace(/</g,'')}</p>`:''}<p class="mut" style="font-size:12px;margin-top:8px;text-align:center">Музыка из Telegram: открой трек, «⋯» → «Сохранить в Файлы», потом добавь её здесь из «Файлов».</p>
- <p class="mut" style="font-size:12px;margin-top:10px;text-align:center">${saved?'Треки сохраняются на этом телефоне.':'Здесь треки не сохранились: после закрытия добавь заново.'}</p><div class="col" style="margin-top:12px">${tracks.map((t,i)=>`<div class="row"><button class="glass list" data-i="${i}" style="flex:1;${i===ti?'color:var(--ember)':''}">${t.name.replace(/</g,'')}</button><button class="glass round sm" data-del="${i}" aria-label="Удалить трек">${ic('x')}</button></div>`).join('')}</div>`);document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>dropTrack(+b.dataset.del));
+ <p class="mut" style="font-size:12px;margin-top:10px;text-align:center">${saved?'Треки сохраняются на этом телефоне.':'Здесь треки не сохранились: после закрытия добавь заново.'}</p><div class="col" style="margin-top:12px">${tracks.map((t,i)=>`<div class="row" style="flex-wrap:nowrap;min-width:0"><button class="glass list" data-i="${i}" style="flex:1 1 auto;min-width:0;overflow:hidden;${i===ti?'color:var(--ember)':''}"><span class="mq"><span>${t.name.replace(/</g,'')}</span></span></button><button class="glass round sm" data-del="${i}" aria-label="Удалить трек" style="flex:none">${ic('x')}</button></div>`).join('')}</div>`);document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>dropTrack(+b.dataset.del));marquee();
  const c=$('#viz'),g=c.getContext('2d');
- raf(t=>{g.clearRect(0,0,720,440);if(an&&!au.paused)an.getByteFrequencyData(data);for(let ring=0;ring<7;ring++){const n=18+ring*8,R=54+ring*25,amp=an&&!au.paused?data[ring*5+2]/255:.12+.08*Math.sin(t/600-ring*.8);
+ raf(t=>{g.clearRect(0,0,720,440);const on=!au.paused;for(let ring=0;ring<7;ring++){const n=18+ring*8,R=54+ring*25,amp=on?Math.min(1,.42+.3*Math.sin(t/170+ring*1.9)*Math.sin(t/410-ring*.7)+.22*Math.max(0,Math.sin(t/260))**3):.12+.08*Math.sin(t/600-ring*.8);
    for(let i=0;i<n;i++){const a=i/n*6.2832+t/9000*(ring%2?1:-1);g.fillStyle=ring<3?`rgba(255,91,36,${.35+amp*.65})`:`rgba(246,243,239,${.1+amp*.7})`;g.beginPath();g.arc(360+Math.cos(a)*R*(1+amp*.08),220+Math.sin(a)*R*(1+amp*.08),2.5+amp*6,0,7);g.fill()}}});
  $('#f').onchange=$('#fa').onchange=e=>addTracks([...e.target.files]);
- $('#pp').onclick=()=>{if(!tracks.length)return $('#f').click();if(au.paused){au.src?au.play():play(ti)}else au.pause();setTimeout(music,60)};
+ $('#pp').onclick=()=>{if(!tracks.length)return $('#f').click();if(au.paused){if(au.getAttribute('src'))au.play().catch(()=>play(ti));else play(ti)}else au.pause()};
  $('#p').onclick=()=>play(ti-1);$('#n').onclick=()=>play(ti+1);document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>play(+b.dataset.i))}
 /* food */
 function food(){tab=3;if(S.pday!==today()){S.pday=today();S.protein=0;save()}const goal=Math.round(S.w*1.8),pct=Math.min(1,S.protein/goal);
