@@ -87,15 +87,16 @@ const ic=n=>`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg
 const F={'/':'00001,00001,00010,00100,01000,10000,10000','-':'00000,00000,00000,11111,00000,00000,00000',0:'01110,10001,10001,10001,10001,10001,01110',1:'00100,01100,00100,00100,00100,00100,01110',2:'01110,10001,00001,00010,00100,01000,11111',3:'11110,00001,00001,01110,00001,00001,11110',4:'00010,00110,01010,10010,11111,00010,00010',5:'11111,10000,11110,00001,00001,10001,01110',6:'00110,01000,10000,11110,10001,10001,01110',7:'11111,00001,00010,00100,01000,01000,01000',8:'01110,10001,10001,01110,10001,10001,01110',9:'01110,10001,10001,01111,00001,00010,01100',':':'0,0,1,0,1,0,0','.':'0,0,0,0,0,0,1',' ':'00,00,00,00,00,00,00','+':'00000,00100,00100,11111,00100,00100,00000','%':'11001,11010,00010,00100,01000,01011,10011'};
 function dots(v,h=48,ghost=true){let x=0,o='';for(const ch of String(v)){const g=(F[ch]||F[' ']).split(',');g.forEach((r,y)=>[...r].forEach((b,i)=>{if(b==='1')o+=`<circle class="d" style="--c:${x+i}" cx="${x+i+.5}" cy="${y+.5}" r=".43"/>`;else if(ghost&&g[0].length>2)o+=`<circle cx="${x+i+.5}" cy="${y+.5}" r=".17" opacity=".055"/>`}));x+=g[0].length+1}x=Math.max(1,x-1);return `<svg class="dots" viewBox="0 0 ${x} 7" height="${h}" width="${h*x/7}" fill="currentColor" role="img" aria-label="${v}">${o}</svg>`}
 const mmss=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0');
-let actx;
+let actx,stale=false;document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')stale=true});
 const BUF={};let lastSfx=0,lastWheel=0;
-function audio(){if(!actx){actx=new(window.AudioContext||window.webkitAudioContext)();for(const k in SND){const u=Uint8Array.from(atob(SND[k]),c=>c.charCodeAt(0));actx.decodeAudioData(u.buffer,b=>BUF[k]=b,()=>{})}}if(actx.state!=='running')actx.resume();return actx}
+function audio(){try{if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'}catch(e){}
+ if(actx&&stale&&!an){try{actx.close()}catch(e){}actx=null}stale=false;if(!actx){actx=new(window.AudioContext||window.webkitAudioContext)();for(const k in SND){const u=Uint8Array.from(atob(SND[k]),c=>c.charCodeAt(0));actx.decodeAudioData(u.buffer,b=>BUF[k]=b,()=>{})}}if(actx.state!=='running')actx.resume();return actx}
 const VOL={tap:.6,tab:.55,wheel:.55,open:.5,close:.5,drop:.6,shot:.6,set:1,count:1,end:1,start:1,finish:1,record:1};
 function sfx(name){if(name==='wheel'){if(Date.now()-lastWheel<40)return;lastWheel=Date.now()}lastSfx=Date.now();if(S.mute)return;try{const c=audio();if(!BUF[name])return;const src=c.createBufferSource(),g=c.createGain();src.buffer=BUF[name];g.gain.value=VOL[name]||.8;src.connect(g).connect(c.destination);src.start()}catch(e){}}
 // обычный щелчок на любой кнопке, если у неё нет своего звука
-document.addEventListener('click',e=>{const t=e.target.closest?.('button,[role=button],label.btn');if(t&&Date.now()-lastSfx>80)sfx(t.closest('nav')?'tab':t.hasAttribute('data-c')?'close':'tap')});
+document.addEventListener('click',e=>{const t=e.target.closest?.('button,[role=button],label.btn,[data-day]');if(t&&Date.now()-lastSfx>80)sfx(t.closest('nav')?'tab':t.hasAttribute('data-c')?'close':'tap')});
 const buzz=p=>{navigator.vibrate?.(p)};
-document.addEventListener('pointerdown',()=>{try{audio()}catch(e){}},{passive:true});
+['pointerdown','touchend','click'].forEach(n=>document.addEventListener(n,()=>{try{audio()}catch(e){}},{passive:true,capture:true}));
 function beep(){sfx('end')}
 let tab=0,loops=[];
 const stop=()=>{loops.forEach(f=>f());loops=[]};
@@ -146,6 +147,7 @@ function home(){tab=0;applyPlan();if(!picked&&(!W||W.over))day=upcoming()[0].k;E
  <h2 style="margin:26px 0 12px">${S.days.includes(today())?'Дальше по плану':'Что делать'}</h2><div class="days">${upcoming().map(u=>`<button class="glass ${u.k===day?'on':''}" data-day="${u.k}">${dlabel(u.d)}</button>`).join('')}</div><p class="dname">${PROG[day][0]}</p><div class="col">${EX.map((e,i)=>`<button class="glass list" data-i="${i}"><img src="${TH[e.gif]}" alt=""><span style="flex:1"><b style="display:block;font-weight:500">${e.n}</b><span class="mut" style="font-size:13px">${e.m}</span></span><span class="mut" style="font-size:13px">${e.s} × ${range(e)}</span></button>`).join('')}</div>`);
  const imgs=[...v.querySelectorAll('.hero img')];const say=()=>{const q=$('#q');if(!q)return;q.classList.add('out');setTimeout(()=>{if(!q.isConnected)return;qi=nextQuote();q.innerHTML=`<h1>${QUOTES[qi][0]}</h1><span>${QUOTES[qi][1]}</span>`;q.classList.remove('out')},900)};
  every(()=>{imgs[order[heroAt]].classList.remove('on');heroAt=(heroAt+1)%order.length;imgs[order[heroAt]].classList.add('on');S.lastHero=order[heroAt];save();say()},14000);
+ freshHero=()=>{imgs[order[heroAt]].classList.remove('on');heroAt=(heroAt+1)%order.length;imgs[order[heroAt]].classList.add('on');S.lastHero=order[heroAt];save();say()};
  v.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{const y=v.scrollTop;day=b.dataset.day;picked=true;EX=DAYS[day];if(W&&W.day!==day)W=null;home();$('#view').scrollTop=y});$('#q').onclick=say;$('#me').onclick=()=>onboard(0);$('#plan').onclick=planSheet;$('#mydays').onclick=v.querySelector('.week').onclick=daysSheet;
  v.querySelectorAll('.list').forEach(b=>b.onclick=()=>start(+b.dataset.i));
  const sl=$('#sl'),k=sl.querySelector('b');let x0=null,dx=0;
@@ -210,7 +212,7 @@ function workout(){keepW();awake(true);const keep=$('#do')?$('#view').scrollTop:
  <div class="col" style="gap:8px">${sets.map((s,j)=>`<div class="set ${j===cur?'cur':''}"><span>${j+1}</span><button data-w="${j}" aria-label="Изменить вес">${e.kg?(PAIR.includes(e.gif)?'2 × ':'')+s.kg+' кг':'свой вес'}</button><button data-r="${j}" aria-label="Изменить повторы">${s.r} раз</button><button class="${s.done?'ok':''}" data-d="${j}" aria-label="Подход ${j+1} сделан">${ic('check')}</button></div>`).join('')}</div>
  <div class="glass ctrl"><button id="pv" aria-label="Предыдущее упражнение">${ic('prev')}</button><button class="do ${cur<0?'fire':''}" id="do"><i></i><span>${cur<0?(W.i<EX.length-1?'Дальше':'Финиш'):'Сделал'}</span></button><button id="nx" aria-label="Следующее упражнение">${ic('next')}</button></div>
  `,{nav:false,calm:!!$('#do')});
- $('#view').scrollTop=keep;every(()=>{$('#clk').innerHTML=dots(mmss(elapsed()),30)},500);
+ $('#view').classList.add('wo');$('#view').scrollTop=keep;every(()=>{$('#clk').innerHTML=dots(mmss(elapsed()),30)},500);
  $('#x').onclick=()=>{record();keepW();awake(false);home()};$('#hs').onclick=()=>history(e);$('#sw').onclick=()=>{record();const k=W.day+W.i,b=BASE[W.day][W.i];if(S.swap[k])delete S.swap[k];else S.swap[k]=SWAP[b.gif];save();applyPlan();EX=DAYS[W.day];const n=EX[W.i];W.sets[W.i]=newSets(n);workout()};$('#pa').onclick=()=>{if(W.pa){W.paused+=Date.now()-W.pa;W.pa=null}else W.pa=Date.now();workout()};
  document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{W.mode=b.dataset.m;workout()});
  // iPhone: вибрацию даёт только настоящий тап по системному переключателю, поэтому кладём невидимый поверх кнопки
@@ -260,9 +262,14 @@ function finish(){const recs=[];W.sets.forEach((ss,i)=>{const e=EX[i],ok=ss.filt
  ${vol&&h.length>1?curve(h):'<p class="lbl" style="margin-top:18px">Линия роста появится после подходов с весом.</p>'}</div>
  <div class="grid2" style="margin-top:12px">${card(n,'подходы','pink',3)}${card(reps,'повторы','blue',4)}${top?card(top,'кг, лучший вес','sand',5):card(min,'минуты','sand',5)}<button class="soft white rise" style="--k:6" id="vh"><b>История</b><i>${ic('arrow')}</i></button></div>
  <button class="done rise" style="--k:7" id="ok">Готово</button>`,{nav:false,light:true});
- $('#ok').onclick=$('#cl').onclick=home;$('#vh').onclick=$('#ar').onclick=allHistory;
- const t0=performance.now();if(main&&!matchMedia('(prefers-reduced-motion:reduce)').matches)raf(t=>{const k=Math.min(1,Math.max(0,(t-t0-250)/1100));if(k<1||!finish.done){$('#cnt').innerHTML=dots(Math.round(main*(1-Math.pow(1-k,3))),50,false)}finish.done=k===1});finish.done=false}
+ $('#view').classList.add('fin');$('#ok').onclick=$('#cl').onclick=home;$('#vh').onclick=$('#ar').onclick=allHistory;
+ const t0=performance.now();if(main&&!matchMedia('(prefers-reduced-motion:reduce)').matches)raf(t=>{const k=Math.min(1,Math.max(0,(t-t0-150)/700));if(k<1||!finish.done){$('#cnt').innerHTML=dots(Math.round(main*(1-Math.pow(1-k,3))),50,false)}finish.done=k===1});finish.done=false}
 /* progress */
+// календарь текущего месяца: жёлтый квадрат это день, когда был в зале
+function monthCard(){const now=new Date(),y=now.getFullYear(),m=now.getMonth(),n=new Date(y,m+1,0).getDate(),skip=(new Date(y,m,1).getDay()+6)%7;let cells='<i class="e"></i>'.repeat(skip),count=0;
+ for(let d=1;d<=n;d++){const k=new Date(y,m,d).toLocaleDateString('sv'),on=S.days.includes(k);if(on)count++;cells+=`<i class="${on?'on':''} ${k===today()?'today':''}"${on?` aria-label="${d}, был в зале"`:''}>${d}</i>`}
+ const name=now.toLocaleDateString('ru',{month:'long'});
+ return `<div class="glass card mon"><div class="row sb"><b>${name[0].toUpperCase()+name.slice(1)}</b><span class="mut">в этом месяце: ${count} · всего: ${S.days.length}</span></div><div class="cal">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(d=>`<em>${d}</em>`).join('')}${cells}</div></div>`}
 let pg=null;
 const BODY={'Грудь':['Грудь','Верх груди'],'Спина':['Спина'],'Ноги':['Ноги и ягодицы','Задняя часть бедра','Передняя часть бедра','Икры'],'Плечи':['Плечи','Задние плечи'],'Руки':['Бицепс','Трицепс']};
 const groupIds=g=>Object.keys(S.log).filter(i=>LIB[i]?.kg&&BODY[g].includes(LIB[i].m)&&S.log[i].some(q=>!q.light&&q.kg));
@@ -278,12 +285,10 @@ function power(){const box=$('#power');if(!box)return;const have=Object.keys(BOD
  <div class="gx">${ids.map(i=>`<div><img src="${TH[i]}" alt=""><span>${LIB[i].n}</span><b>${first(i)===L.kg[i]?L.kg[i]:first(i)+' → '+L.kg[i]} кг</b></div>`).join('')}</div></div>`;
  box.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{const x=box.querySelector('.chips').scrollLeft;pg=b.dataset.x;sfx('tap');power();box.querySelector('.chips').scrollLeft=x})}
 function advice(){const a=S.weigh;if(a.length<2)return 'Записывай вес раз в неделю, утром. Через две недели подскажу, хватает ли еды.';const last=a[a.length-1],old=[...a].reverse().find(q=>(new Date(last.d)-new Date(q.d))/864e5>=13);if(!old)return 'Данных пока мало. Продолжай записывать, вывод будет через две недели.';const per=(last.w-old.w)/((new Date(last.d)-new Date(old.d))/6048e5);return per<.15?'Вес растёт слишком медленно. Добавь ещё один приём пищи, примерно 300 ккал.':per>.35?'Вес растёт быстро, часть уйдёт в жир. Убери около 200 ккал.':'Вес растёт ровно. Ничего не меняй.'}
-function progress(){tab=1;const now=new Date(),dow=(now.getDay()+6)%7,start=new Date(now);start.setDate(now.getDate()-dow-77);const demo=!S.days.length;
- const heat=Array.from({length:84},(_,i)=>{const d=new Date(start);d.setDate(start.getDate()+i);const k=d.toLocaleDateString('sv');const on=demo?d<now&&[0,2,4].includes(i%7)&&(i*7)%11>2:S.days.includes(k);return `<i class="${on?'on':''} ${k===today()?'today':''}"></i>`}).join('');
+function progress(){tab=1;const now=new Date(),dow=(now.getDay()+6)%7;
  const R=rank();
  const mon=new Date(now);mon.setDate(now.getDate()-dow);const wk=S.days.filter(d=>d>=mon.toLocaleDateString('sv')).length,goal=trainDays(planCount()).length;
- view(`<h1>Прогресс</h1><div class="glass rank"><b>${R.r}</b><span class="col" style="gap:6px;flex:1"><span>Ранг ${R.r}</span><span class="track"><i style="width:${Math.max(3,R.pct*100)}%"></i></span><span class="mut">${R.next?`До ранга ${R.next}: тренировок ${R.left}`:'Высший ранг'}</span></span></div><p class="mut" style="margin:8px 0 14px;font-size:14px">${demo?'Это пример. После первой тренировки здесь будут твои дни.':'Каждый квадрат это день, когда ты пришёл.'}</p>
- <div class="glass card"><div class="row sb" style="font-size:14px"><span>12 недель</span><span style="color:var(--sun)">${dots(demo?'27':S.days.length,22,false)}</span></div><div class="heat">${heat}</div></div>
+ view(`<h1>Прогресс</h1><div class="glass rank"><b>${R.r}</b><span class="col" style="gap:6px;flex:1"><span>Ранг ${R.r}</span><span class="track"><i style="width:${Math.max(3,R.pct*100)}%"></i></span><span class="mut">${R.next?`До ранга ${R.next}: тренировок ${R.left}`:'Высший ранг'}</span></span></div>${monthCard()}
  <div class="grid2 duo"><button class="glass tile" id="wt" style="background:radial-gradient(120% 90% at 50% 110%,rgba(255,91,36,.5),rgba(255,255,255,.04))">Вес тела, кг<div>${dots(S.w.toFixed(1),28)}</div></button>
  <button class="glass tile body" id="mybody" style="background:radial-gradient(120% 90% at 0 110%,rgba(235,203,159,.34),rgba(255,255,255,.04))">Моё тело<div class="mut">фото до и после</div><i>${ic('image')}</i></button></div>
  <div id="power"></div>
@@ -291,9 +296,10 @@ function progress(){tab=1;const now=new Date(),dow=(now.getDay()+6)%7,start=new 
  <button class="m sand" id="adv"><i>${ic('food')}</i><b>Совет по весу</b><span>раз в неделю</span></button>
  <button class="m blue" id="hist"><i>${ic('chart')}</i><b>История</b><span>упражнений</span></button>
  <button class="m pink" id="sleep"><i>${ic('moon')}</i><b>${S.sleep.d===today()?'Сон '+S.sleep.h+' ч':'Сон'}</b><span>${S.sleep.d===today()?(S.sleep.h<7?'вес не повышай':'восстановился'):'посмотри на часах'}</span></button>
- <button class="m green" id="pl2"><i>${ic('check')}</i><b>Программа</b><span>этапы и правила</span></button></div><div class="links"><button class="swap" id="snd">Звуки</button><button class="swap" id="bk">Мои данные и копия</button></div>`);power();
- $('#bk').onclick=()=>sheet(`<h2>Мои данные</h2><p class="mut" style="font-size:14px;margin:10px 0 14px">Записи хранятся в этом браузере на этом телефоне. Приложение никуда их не отправляет. Сделай копию, чтобы не потерять. Фото в копию не входят.</p><button class="btn solid" id="cp">Скопировать копию</button><textarea id="tx" class="field" style="height:90px;padding:12px;margin-top:10px" placeholder="Вставь сюда копию, чтобы восстановить" aria-label="Копия данных"></textarea><button class="glass btn" id="rs" style="margin-top:10px">Восстановить</button><button class="btn" id="wipe">Стереть пробные записи</button><button class="btn" data-c>Закрыть</button>`,s=>{const wp=s.querySelector('#wipe');wp.onclick=()=>{if(!wp.dataset.sure){wp.dataset.sure=1;wp.textContent='Нажми ещё раз: тренировки и веса сотрутся';return}Object.assign(S,{days:[],history:[],log:{},weights:{},warm:''});W=null;picked=false;save();keepW();applyPlan();s.remove();progress()};const q=s.querySelector('#cp'),t=s.querySelector('#tx');q.onclick=()=>{const data=JSON.stringify({...S,mine:[],notes:Object.fromEntries(Object.entries(S.notes).map(([k,v])=>[k,{text:v.text}]))});(navigator.clipboard?navigator.clipboard.writeText(data):Promise.reject()).then(()=>q.textContent='Скопировано',()=>{t.value=data;t.select();q.textContent='Выдели текст ниже и скопируй'})};s.querySelector('#rs').onclick=()=>{try{const d=JSON.parse(t.value);if(!Array.isArray(d.days)||typeof d.weights!=='object')throw 0;Object.assign(S,d,{mine:S.mine});save();s.remove();progress()}catch(e){s.querySelector('#rs').textContent='Это не копия приложения'}}});
+ <button class="m green" id="pl2"><i>${ic('check')}</i><b>Программа</b><span>этапы и правила</span></button></div><div class="links"><button class="swap" id="snd">Звуки</button><button class="swap" id="bk">Мои данные и копия</button></div><button class="swap danger" id="clr">Стереть весь прогресс</button>`);power();$('#clr').onclick=wipeSheet;
+ $('#bk').onclick=()=>sheet(`<h2>Мои данные</h2><p class="mut" style="font-size:14px;margin:10px 0 14px">Записи хранятся в этом браузере на этом телефоне. Приложение никуда их не отправляет. Сделай копию, чтобы не потерять. Фото в копию не входят.</p><button class="btn solid" id="cp">Скопировать копию</button><textarea id="tx" class="field" style="height:90px;padding:12px;margin-top:10px" placeholder="Вставь сюда копию, чтобы восстановить" aria-label="Копия данных"></textarea><button class="glass btn" id="rs" style="margin-top:10px">Восстановить</button><button class="btn" id="wipe">Стереть весь прогресс</button><button class="btn" data-c>Закрыть</button>`,s=>{s.querySelector('#wipe').onclick=()=>{s.remove();wipeSheet()};const q=s.querySelector('#cp'),t=s.querySelector('#tx');q.onclick=()=>{const data=JSON.stringify({...S,mine:[],notes:Object.fromEntries(Object.entries(S.notes).map(([k,v])=>[k,{text:v.text}]))});(navigator.clipboard?navigator.clipboard.writeText(data):Promise.reject()).then(()=>q.textContent='Скопировано',()=>{t.value=data;t.select();q.textContent='Выдели текст ниже и скопируй'})};s.querySelector('#rs').onclick=()=>{try{const d=JSON.parse(t.value);if(!Array.isArray(d.days)||typeof d.weights!=='object')throw 0;Object.assign(S,d,{mine:S.mine});save();s.remove();progress()}catch(e){s.querySelector('#rs').textContent='Это не копия приложения'}}});
  $('#pl2').onclick=planSheet;$('#snd').onclick=soundSheet;$('#mybody').onclick=bodyScreen;bodyThumb();$('#adv').onclick=()=>sheet(`<h2>Совет по весу</h2><p style="margin:14px 0 18px;line-height:1.5">${advice()}</p><button class="btn solid" data-c>Понятно</button>`);$('#hist').onclick=allHistory;$('#sleep').onclick=()=>{let v=S.sleep.h||8;sheet(`<div style="text-align:center"><h2>Сон этой ночью, часы</h2><div id="dv" style="color:var(--lime);margin:16px 0">${dots(v.toFixed(1),64,false)}</div><div class="hr" id="r"></div><button class="btn solid" id="ok" style="margin-top:14px">Сохранить</button></div>`,s=>{ruler(s.querySelector('#r'),{min:2,max:12,step:.5,val:v,color:'#EBCB9F',onChange:x=>{v=x;s.querySelector('#dv').innerHTML=dots(x.toFixed(1),64,false)}});s.querySelector('#ok').onclick=()=>{S.sleep={d:today(),h:v};save();progress()}})};$('#wt').onclick=()=>{let v=S.w;sheet(`<div style="text-align:center"><h2>Вес сегодня</h2><div id="dv" style="color:var(--lime);margin:16px 0">${dots(v.toFixed(1),64,false)}</div><div class="hr" id="r"></div><button class="btn solid" id="ok" style="margin-top:14px">Сохранить</button></div>`,s=>{ruler(s.querySelector('#r'),{min:40,max:120,step:.1,val:v,color:'#EBCB9F',onChange:x=>{v=x;s.querySelector('#dv').innerHTML=dots(x.toFixed(1),64,false)}});s.querySelector('#ok').onclick=()=>{S.w=+v.toFixed(1);S.weigh=[...S.weigh.filter(q=>q.d!==today()),{d:today(),w:S.w}].slice(-60);save();progress()}})}}
+function wipeSheet(){sheet(`<h2>Стереть весь прогресс?</h2><p class="mut" style="font-size:14px;margin:10px 0 16px;line-height:1.5">Удалятся тренировки, веса, рекорды, история веса тела, сон и белок. Фото тела, рост и настройки останутся. Вернуть будет нельзя.</p><button class="btn solid" id="yes">Да, стереть</button><button class="btn" data-c>Отмена</button>`,s=>{s.querySelector('#yes').onclick=()=>{Object.assign(S,{days:[],history:[],log:{},weights:{},warm:'',weigh:[],sleep:{},protein:0,swap:{}});W=null;picked=false;save();keepW();applyPlan();s.remove();progress()}})}
 /* звуки */
 function soundSheet(){const L=[['tap','Кнопка'],['wheel','Прокрутка веса и роста'],['set','Подход сделан'],['count','Три, два, один'],['end','Время вышло'],['start','Старт'],['finish','Тренировка сделана'],['record','Новый рекорд']];
  sheet(`<h2>Звуки</h2><p class="mut" style="font-size:13px;margin:8px 0 12px">Нажми, чтобы послушать.</p><div class="col" style="gap:6px">${L.map(x=>`<button class="glass list" data-s="${x[0]}">${x[1]}</button>`).join('')}</div><button class="btn solid" id="mt" style="margin-top:12px">${S.mute?'Включить звуки':'Выключить звуки'}</button><button class="btn" data-c>Закрыть</button>`,s=>{
@@ -327,18 +333,29 @@ const idb=()=>new Promise((ok,no)=>{const q=indexedDB.open('zal-music',1);q.onup
 async function db(mode,f){const d=await idb();return new Promise((ok,no)=>{const tx=d.transaction('t',mode),r=f(tx.objectStore('t'));tx.oncomplete=()=>ok(r&&r.result);tx.onerror=tx.onabort=()=>no(tx.error)})}
 let saved=true;
 db('readonly',o=>o.getAll()).then(a=>{tracks.unshift(...(a||[]).map(q=>({id:q.id,name:q.name,url:URL.createObjectURL(q.blob)})));if(tab===2&&$('#viz'))music()}).catch(()=>saved=false);
-async function addTracks(files){for(const f of files){const id=Date.now()+'-'+Math.random().toString(36).slice(2),name=f.name.replace(/\.[^.]+$/,'');tracks.push({id,name,url:URL.createObjectURL(f)});try{await db('readwrite',o=>o.put({id,name,blob:f}))}catch(e){saved=false}}if(au.paused)play(ti);if(tab===2&&$('#viz'))music()}
+const AUDIO_EXT='mp3,m4a,m4b,aac,wav,aif,aiff,caf,flac,alac,ogg,oga,opus,wma,amr,3gp,3ga,webm,weba,mka,mp4,mov,m4v,mkv'.split(',');
+const ACCEPT='audio/*,video/*,'+AUDIO_EXT.map(e=>'.'+e).join(',');
+let mErr='';
+const probe=f=>new Promise(ok=>{const a=document.createElement('audio'),u=URL.createObjectURL(f);let done=0;const fin=v=>{if(done)return;done=1;a.removeAttribute('src');try{a.load()}catch(e){}URL.revokeObjectURL(u);ok(v)};a.preload='metadata';a.onloadedmetadata=a.oncanplay=()=>fin(true);a.onerror=()=>fin(false);setTimeout(()=>fin(null),8000);a.src=u});
+async function addTracks(files){const bad=[];let added=0;mErr='';
+ for(const f of files){const ext=(f.name.match(/\.([^.]+)$/)||[])[1]?.toLowerCase()||'',media=/^(audio|video)\//.test(f.type)||AUDIO_EXT.includes(ext);
+  if(!media){bad.push(f.name+' — это не аудио');continue}
+  if(await probe(f)===false){bad.push(f.name+(['ogg','oga','opus','wma','amr','mka'].includes(ext)?' — iPhone не играет .'+ext+', нужен mp3 или m4a':' — телефон не смог его прочитать'));continue}
+  const id=Date.now()+'-'+Math.random().toString(36).slice(2),name=f.name.replace(/\.[^.]+$/,'');tracks.push({id,name,url:URL.createObjectURL(f)});added++;
+  try{await db('readwrite',o=>o.put({id,name,blob:f}))}catch(e){saved=false}}
+ if(bad.length)mErr='Не добавлено: '+bad.join('; ')+'.';
+ if(added&&au.paused)play(tracks.length-added);if(tab===2&&$('#viz'))music()}
 function dropTrack(i){const [q]=tracks.splice(i,1);db('readwrite',o=>o.delete(q.id)).catch(()=>{});if(i===ti){au.pause();au.removeAttribute('src');ti=0}else if(i<ti)ti--;music()}
 function music(){tab=2;const cur=tracks[ti];
  view(`<h1>Музыка</h1><p class="mut" style="margin:8px 0 6px;font-size:14px">${cur?cur.name.replace(/</g,''):'Добавь свои треки с телефона.'}</p>
  <canvas id="viz" class="viz" width="720" height="440" aria-hidden="true"></canvas>
  <div class="glass ctrl"><button id="p" aria-label="Назад">${ic('prev')}</button><button class="fire" id="pp" aria-label="Играть">${ic(au.paused?'play':'pause')}</button><button id="n" aria-label="Вперёд">${ic('next')}</button></div>
- <label class="btn glass" style="margin-top:12px">${ic('plus')}Добавить треки<input type="file" id="f" accept="audio/*" multiple></label>
+ <label class="btn glass" style="margin-top:12px">${ic('plus')}Добавить треки<input type="file" id="f" accept="${ACCEPT}" multiple hidden></label><label class="btn" style="margin-top:8px;font-size:14px">Трек серый? Выбрать любой файл<input type="file" id="fa" multiple hidden></label>${mErr?`<p role="alert" style="font-size:13px;margin-top:10px;color:var(--ember)">${mErr.replace(/</g,'')}</p>`:''}<p class="mut" style="font-size:12px;margin-top:8px;text-align:center">Музыка из Telegram: открой трек, «⋯» → «Сохранить в Файлы», потом добавь её здесь из «Файлов».</p>
  <p class="mut" style="font-size:12px;margin-top:10px;text-align:center">${saved?'Треки сохраняются на этом телефоне.':'Здесь треки не сохранились: после закрытия добавь заново.'}</p><div class="col" style="margin-top:12px">${tracks.map((t,i)=>`<div class="row"><button class="glass list" data-i="${i}" style="flex:1;${i===ti?'color:var(--ember)':''}">${t.name.replace(/</g,'')}</button><button class="glass round sm" data-del="${i}" aria-label="Удалить трек">${ic('x')}</button></div>`).join('')}</div>`);document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>dropTrack(+b.dataset.del));
  const c=$('#viz'),g=c.getContext('2d');
  raf(t=>{g.clearRect(0,0,720,440);if(an&&!au.paused)an.getByteFrequencyData(data);for(let ring=0;ring<7;ring++){const n=18+ring*8,R=54+ring*25,amp=an&&!au.paused?data[ring*5+2]/255:.12+.08*Math.sin(t/600-ring*.8);
    for(let i=0;i<n;i++){const a=i/n*6.2832+t/9000*(ring%2?1:-1);g.fillStyle=ring<3?`rgba(255,91,36,${.35+amp*.65})`:`rgba(246,243,239,${.1+amp*.7})`;g.beginPath();g.arc(360+Math.cos(a)*R*(1+amp*.08),220+Math.sin(a)*R*(1+amp*.08),2.5+amp*6,0,7);g.fill()}}});
- $('#f').onchange=e=>addTracks([...e.target.files]);
+ $('#f').onchange=$('#fa').onchange=e=>addTracks([...e.target.files]);
  $('#pp').onclick=()=>{if(!tracks.length)return $('#f').click();if(au.paused){au.src?au.play():play(ti)}else au.pause();setTimeout(music,60)};
  $('#p').onclick=()=>play(ti-1);$('#n').onclick=()=>play(ti+1);document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>play(+b.dataset.i))}
 /* food */
@@ -354,3 +371,23 @@ function food(){tab=3;if(S.pday!==today()){S.pday=today();S.protein=0;save()}con
 function resume(){let q;try{q=JSON.parse(localStorage.getItem('zal1w'))}catch(e){}if(!q||!DAYS[q.day]||new Date(q.t0).toDateString()!==new Date().toDateString())return false;
  if(!q.pa)q.paused+=Date.now()-q.seen>600000?Date.now()-q.seen:0;W=q;day=W.day;EX=DAYS[day];workout();if(W.rest>Date.now())rest(W.rest);return true}
 S.on?(resume()||home()):onboard(0);
+
+/* приложение с иконки: iOS отдаёт высоту без строки состояния, растягиваем на весь экран */
+(()=>{const fit=()=>{const h=document.documentElement,app=navigator.standalone===true;h.classList.remove('full');if(!app||innerWidth>innerHeight)return;const gap=screen.height-innerHeight;if(gap>0&&gap<=70){h.style.setProperty('--full',screen.height+'px');h.classList.add('full');scrollTo(0,0)}};fit();addEventListener('resize',fit)})();
+
+/* пока листаешь, декоративные анимации стоят: так телефон не отстаёт */
+(()=>{let t;document.addEventListener('scroll',()=>{app.classList.add('scrolling');clearTimeout(t);t=setTimeout(()=>app.classList.remove('scrolling'),160)},{capture:true,passive:true})})();
+
+/* приложение нельзя случайно приблизить или отдалить пальцами */
+['gesturestart','gesturechange','gestureend'].forEach(n=>document.addEventListener(n,e=>e.preventDefault(),{passive:false}));
+document.addEventListener('touchmove',e=>{if(e.touches.length>1)e.preventDefault()},{passive:false});
+
+/* потянуть вниз на главной: точечный кружок, новое фото и цитата */
+var freshHero;
+(()=>{const sp=document.createElement('div');sp.id='ptr';sp.setAttribute('aria-hidden','true');sp.innerHTML=Array.from({length:10},(_,i)=>`<i style="--a:${i*36}deg;--i:${i}"></i>`).join('');app.appendChild(sp);
+let y0=null,x0=0,d=0,busy=false;const home_=()=>$('#view .hero')&&!document.querySelector('.sheet');
+const set=p=>{sp.style.opacity=Math.min(1,p);sp.style.transform=`translateY(${Math.min(p,1.2)*26}px) rotate(${p*220}deg)`};
+app.addEventListener('touchstart',e=>{const v=$('#view');d=0;y0=!busy&&e.touches.length===1&&home_()&&v.scrollTop<=0&&!e.target.closest('.slide,nav')?e.touches[0].clientY:null;x0=e.touches[0].clientX},{passive:true});
+app.addEventListener('touchmove',e=>{if(y0==null)return;const dy=e.touches[0].clientY-y0;if(dy<=0||Math.abs(e.touches[0].clientX-x0)>dy){d=0;set(0);return}e.preventDefault();d=dy;set(d/90)},{passive:false});
+const end=()=>{if(y0==null)return;y0=null;if(d<90||!freshHero){set(0);return}busy=true;sp.classList.add('spin');sp.style.opacity=1;sp.style.transform='translateY(26px)';sfx('tab');setTimeout(()=>{if(home_())freshHero();sp.classList.remove('spin');set(0);busy=false},800)};
+app.addEventListener('touchend',end);app.addEventListener('touchcancel',()=>{y0=null;set(0)})})();
