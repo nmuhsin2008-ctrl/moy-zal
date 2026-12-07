@@ -1,5 +1,5 @@
 // Мой зал: при интернете берёт свежие файлы с GitHub, без интернета — сохранённые.
-const V='zal-auto-8',F=['./','index.html','app.js','manifest.webmanifest','gantel-180.png','gantel-512.png'];
+const V='zal-auto-9',F=['./','index.html','app.js','manifest.webmanifest','gantel-180.png','gantel-512.png'];
 let fresh=false;
 self.addEventListener('install',e=>e.waitUntil(caches.open(V).then(c=>c.addAll(F.map(u=>new Request(u,{cache:'reload'})))).then(()=>skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n!==V).map(n=>caches.delete(n)))).then(()=>clients.claim())));
