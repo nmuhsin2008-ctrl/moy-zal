@@ -568,6 +568,16 @@ function resume(){let q;try{q=JSON.parse(localStorage.getItem('dom1w'))}catch(e)
 navigator.storage?.persist?.();
 S.on?(resume()||home()):onboard(0);
 
+/* Android: системная кнопка «Назад» закрывает окно или возвращает на главную, а не выкидывает из приложения. На iPhone не включается */
+if(/Android/i.test(navigator.userAgent)){let n=history.state?.dom||0;
+ document.addEventListener('click',e=>{if(e.isTrusted)while(n<3)history.pushState({dom:++n},'')});
+ addEventListener('popstate',e=>{n=e.state?.dom||0;const s=[...document.querySelectorAll('.sheet')].pop();
+  if(s){const c=s.querySelector('[data-c]');c?c.click():s.remove();return}
+  const x=$('#x')||$('#cl')||$('#view #ok');if(x)return x.click();
+  if($('#se'))return $(R&&!R.pa?'#sp':'#se').click();
+  if($('nav')&&tab){home();return}
+  if(n)history.go(-n)})}
+
 /* приложение с иконки: iOS отдаёт высоту без строки состояния, растягиваем на весь экран */
 (()=>{const fit=()=>{const h=document.documentElement,app=navigator.standalone===true;h.classList.remove('full');if(!app||innerWidth>innerHeight)return;const gap=screen.height-innerHeight;if(gap>0&&gap<=70){h.style.setProperty('--full',screen.height+'px');h.classList.add('full');scrollTo(0,0)}};fit();addEventListener('resize',fit)})();
 
